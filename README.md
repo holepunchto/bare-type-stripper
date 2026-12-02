@@ -54,11 +54,11 @@ Constructs with runtime semantics that a purely lexical stripper cannot reproduc
 - `enum` / `const enum` declarations - they emit a runtime object.
 - `namespace` / `module` declarations with bodies - they emit runtime code.
 - Parameter properties - `constructor(public x: number)` implies a `this.x = x` assignment that stripping the modifier would silently lose.
-- Old-style angle-bracket type assertions (`<Foo>expr`) - indistinguishable from JSX, which is not supported.
+- Old-style angle-bracket type assertions (`<Foo>expr`) - indistinguishable from JSX. With `{ jsx: true }`, `<` where an expression starts is read as JSX instead, as TypeScript reads it in `.tsx` files, unless it opens the type parameters of a generic arrow function, written `<T,>` or `<T extends U>`.
 
 ## Limitations
 
-The stripper targets plain `.ts` sources; JSX (`.tsx`) is not supported and is reported as non-erasable syntax.
+The stripper targets `.ts` sources, and `.tsx` sources with `{ jsx: true }`. JSX is left as it is, for a later step to lower, and only the types in its expression containers and the type arguments of its tags are stripped.
 
 ## Threat model
 

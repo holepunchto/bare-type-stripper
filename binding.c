@@ -29,8 +29,8 @@ static js_value_t *
 bare_type_stripper_lex(js_env_t *env, js_callback_info_t *info) {
   int err;
 
-  size_t argc = 3;
-  js_value_t *argv[3];
+  size_t argc = 4;
+  js_value_t *argv[4];
 
   err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(err == 0);
@@ -112,8 +112,19 @@ bare_type_stripper_lex(js_env_t *env, js_callback_info_t *info) {
     input = copy;
   }
 
+  bool jsx = false;
+
+  bool is_boolean;
+  err = js_is_boolean(env, argv[3], &is_boolean);
+  assert(err == 0);
+
+  if (is_boolean) {
+    err = js_get_value_bool(env, argv[3], &jsx);
+    assert(err == 0);
+  }
+
   bare_type_stripper_t ctx;
-  err = bare_type_stripper__lex(&ctx, input, (size_t) len);
+  err = bare_type_stripper__lex(&ctx, input, (size_t) len, jsx);
 
   free(copy);
 

@@ -1520,6 +1520,53 @@ test('binding does not run JavaScript while validating', (t) => {
   t.exception.all(() => binding.lex(new ArrayBuffer(8), 0, trap), /Length must be a number/)
 })
 
+test('jsx - text and attribute strings are left alone', (t) => {
+  const input = 'const a = <Text label="x: string">Don\'t: <b>it\'s</b> as Foo</Text>'
+
+  t.is(strip(input, { jsx: true }).toString(), input)
+})
+
+test('jsx - types in expression containers are stripped', (t) => {
+  t.is(
+    strip(
+      'const a = <View style={s as Style}>{items.map((i: number) => <Text key={i}>{i!}</Text>)}</View>',
+      { jsx: true }
+    ).toString(),
+    'const a = <View style={s         }>{items.map((i        ) => <Text key={i}>{i }</Text>)}</View>'
+  )
+})
+
+test('jsx - type arguments of a tag are stripped', (t) => {
+  t.is(
+    strip('const a = <Select<Item> items={items}></Select>', { jsx: true }).toString(),
+    'const a = <Select       items={items}></Select>'
+  )
+})
+
+test('jsx - a regular expression in an expression container', (t) => {
+  const input = "const a = <A>{x.match(/}/)}Don't</A>"
+
+  t.is(strip(input, { jsx: true }).toString(), input)
+})
+
+test('jsx - fragments, and elements after return', (t) => {
+  const input = "function A() {\n  return <><Text>can't</Text></>\n}"
+
+  t.is(strip(input, { jsx: true }).toString(), input)
+})
+
+test('jsx - generic arrow functions are still stripped', (t) => {
+  t.is(strip('const f = <T,>(x: T) => x', { jsx: true }).toString(), 'const f =     (x   ) => x')
+  t.is(
+    strip('const f = <T extends U>(x: T) => x', { jsx: true }).toString(),
+    'const f =              (x   ) => x'
+  )
+})
+
+test('jsx - is off by default, which keeps angle casts an error', (t) => {
+  t.exception.all(() => strip('const a = <Text>hi</Text>'), /non-erasable/)
+})
+
 function eq(t, input, expected) {
   t.is(strip(input).toString(), expected)
 }

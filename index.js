@@ -3,7 +3,7 @@ const binding = require('#binding')
 module.exports = exports = function strip(input, encoding, opts = {}) {
   if (typeof encoding === 'object' && encoding !== null) {
     opts = encoding
-    encoding = null
+    encoding = undefined
   }
 
   // Strip a copy of the input: the ranges must be applied to the same bytes
@@ -11,7 +11,7 @@ module.exports = exports = function strip(input, encoding, opts = {}) {
   // thread change in between.
   const buffer = Buffer.from(toBuffer(input, encoding))
 
-  const ranges = binding.lex(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+  const ranges = binding.lex(buffer.buffer, buffer.byteOffset, buffer.byteLength, opts.jsx === true)
 
   check(buffer, ranges)
 
@@ -21,12 +21,12 @@ module.exports = exports = function strip(input, encoding, opts = {}) {
 exports.lex = function lex(input, encoding, opts = {}) {
   if (typeof encoding === 'object' && encoding !== null) {
     opts = encoding
-    encoding = null
+    encoding = undefined
   }
 
   const buffer = toBuffer(input, encoding)
 
-  const ranges = binding.lex(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+  const ranges = binding.lex(buffer.buffer, buffer.byteOffset, buffer.byteLength, opts.jsx === true)
 
   // The binding returns the ranges as a flat Uint32Array of (start, end,
   // flags) triples; reshape into the nested form.
