@@ -51,6 +51,10 @@ typedef struct {
   // the budget down stops the lookahead from recognizing further arrow
   // functions, degrading the same way exceeding MAX_DEPTH does.
   size_t scan_budget;
+
+  // Whether '<' where an expression starts begins JSX, as in a '.tsx' file,
+  // rather than an angle cast.
+  bool jsx;
 } bare_type_stripper_t;
 
 // Previous-token classification, used to decide how to interpret the next
@@ -864,6 +868,137 @@ bare_type_stripper__walk_template(bare_type_stripper_t *ctx, size_t *result, uin
   }
 
   *result = i;
+  return 0;
+}
+
+static inline bool
+bare_type_stripper__is_jsx_name(uint8_t c) {
+  return id(c) || c == '-' || c == '.' || c == ':';
+}
+
+// Skip the name of a JSX tag at i, and the type arguments after it. Returns
+// the index past them, or SIZE_MAX if the type arguments do not close.
+static inline size_t
+bare_type_stripper__skip_jsx_name(const utf8_t *s, size_t n, size_t i, size_t *name_end) {
+  size_t start = i;
+
+  while (i < n && bare_type_stripper__is_jsx_name(u(0))) i++;
+
+  *name_end = i;
+
+  size_t p = bare_type_stripper__skip_trivia(s, n, i);
+
+  if (i > start && p < n && s[p] == '<') {
+    size_t ge = bare_type_stripper__scan_generic(s, n, p);
+    if (ge == p + 1) return SIZE_MAX;
+    return ge;
+  }
+
+  return i;
+}
+
+// Whether the '<' at i starts JSX in a '.tsx' source. There, '<' where an
+// expression starts is JSX, unless it opens the type parameters of a generic
+// arrow function, written '<T,>' or '<T extends U>' so as not to read as JSX.
+static inline bool
+bare_type_stripper__at_jsx(const utf8_t *s, size_t n, size_t i) {
+  size_t p = bare_type_stripper__skip_trivia(s, n, i + 1);
+
+  if (p >= n) return false;
+  if (s[p] == '>') return true;
+  if (!ids(s[p])) return false;
+
+  while (p < n && id(s[p])) p++;
+
+  p = bare_type_stripper__skip_trivia(s, n, p);
+
+  if (p < n && s[p] == ',') return false;
+
+  return !bare_type_stripper__at_kw(s, n, p, "extends", 7);
+}
+
+// Process a JSX element from its '<'. Its text and attribute strings are left
+// alone, type arguments after its tag names are stripped, and the code in its
+// expression containers is walked. Leaves the cursor just past the element.
+static inline int
+bare_type_stripper__process_jsx(bare_type_stripper_t *ctx, size_t *result, uint32_t depth) {
+  const utf8_t *s = ctx->s;
+  size_t n = ctx->n;
+
+  int err;
+  size_t i = *result;
+
+  // Elements still open, and whether the cursor is inside a tag.
+  int open = 0;
+  bool tag = false;
+
+  while (i < n) {
+    uint8_t ch = u(0);
+
+    if (ch == '{') {
+      err = bare_type_stripper__walk(ctx, &i, '}', false, false, depth + 1);
+      if (err < 0) return err;
+      continue;
+    }
+
+    if (tag) {
+      if (ch == '/' && i + 1 < n && u(1) == '>') {
+        i += 2;
+        tag = false;
+        if (--open == 0) break;
+        continue;
+      }
+
+      if (ch == '>') {
+        i++;
+        tag = false;
+        continue;
+      }
+
+      if (ch == '"' || ch == '\'') {
+        i++;
+        while (i < n && u(0) != ch) i++;
+        i++;
+        continue;
+      }
+
+      if (ch == '/' && i + 1 < n && (u(1) == '/' || u(1) == '*')) {
+        i = bare_type_stripper__skip_trivia(s, n, i);
+        continue;
+      }
+
+      i++;
+      continue;
+    }
+
+    if (ch == '<') {
+      if (i + 1 < n && u(1) == '/') {
+        while (i < n && u(0) != '>') i++;
+        i++;
+        if (--open == 0) break;
+        continue;
+      }
+
+      size_t ne;
+      size_t end = bare_type_stripper__skip_jsx_name(s, n, i + 1, &ne);
+
+      if (end > ne) {
+        size_t p = bare_type_stripper__skip_trivia(s, n, ne);
+
+        err = bare_type_stripper__add_range(ctx, p, end);
+        if (err < 0) return err;
+      }
+
+      i = end;
+      open++;
+      tag = true;
+      continue;
+    }
+
+    i++;
+  }
+
+  *result = i > n ? n : i;
   return 0;
 }
 
@@ -3017,6 +3152,12 @@ bare_type_stripper__walk(bare_type_stripper_t *ctx, size_t *result, uint8_t stop
             continue;
           }
         }
+      } else if (ctx->jsx && bare_type_stripper__at_jsx(s, n, i)) {
+        err = bare_type_stripper__process_jsx(ctx, &i, depth);
+        if (err < 0) return err;
+
+        prev = bare_type_stripper__prev_expr;
+        continue;
       } else {
         // '<' at the start of an expression isn't valid JS - it's TS-only
         // syntax: Generic arrow type parameters ('<T,>(x) => x') when a '('
@@ -3096,11 +3237,12 @@ bare_type_stripper__walk(bare_type_stripper_t *ctx, size_t *result, uint8_t stop
 }
 
 static inline int
-bare_type_stripper__lex(bare_type_stripper_t *ctx, const utf8_t *s, size_t n) {
+bare_type_stripper__lex(bare_type_stripper_t *ctx, const utf8_t *s, size_t n, bool jsx) {
   size_t i = 0;
 
   ctx->s = s;
   ctx->n = n;
+  ctx->jsx = jsx;
 
   ctx->ranges = NULL;
   ctx->len = 0;
