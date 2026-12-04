@@ -345,6 +345,22 @@ test('export default function overload signature', (t) => {
   )
 })
 
+test('export default arrow function', (t) => {
+  eq(
+    t,
+    'export default (p: { n: number }): number => p.n',
+    'export default (p               )         => p.n'
+  )
+})
+
+test('default clause and default as a name', (t) => {
+  eq(
+    t,
+    'switch (x) { default: f((p: number) => p) }\nconst o = { default: (p: number) => p }\ny = a.default < b',
+    'switch (x) { default: f((p        ) => p) }\nconst o = { default: (p        ) => p }\ny = a.default < b'
+  )
+})
+
 test('export function overload with async implementation', (t) => {
   eq(
     t,

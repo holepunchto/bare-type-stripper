@@ -2437,6 +2437,7 @@ static const bare_type_stripper__kw_t bare_type_stripper__kws[] = {
   {"return", 6, bare_type_stripper__prev_op},
   {"typeof", 6, bare_type_stripper__prev_op},
   {"delete", 6, bare_type_stripper__prev_op},
+  {"default", 7, bare_type_stripper__prev_op},
   {"instanceof", 10, bare_type_stripper__prev_op},
 
   // Literal-like keywords: End an expression.
